@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Tip and bill-split calculator with tip presets, pre-tax tipping, and round-up shares.">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style><title>Split the Check</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: two panes — controls on the left, a printed receipt on the right; stacks on phones */
+:root {
+  --bg: #eef2ef;
+  --panel: #ffffff;
+  --ink: #15241d;
+  --muted: #5d6b64;
+  --line: #d3ddd7;
+  --accent: #1f6b4a;
+  --accent-ink: #ffffff;
+  --paper: #fbfcfb;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1613; --panel: #17211c; --ink: #e4ece7; --muted: #93a39a; --line: #2a3a32;
+  --accent: #4fbf8a; --accent-ink: #0c1a13; --paper: #1c2822; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1613; --panel: #17211c; --ink: #e4ece7; --muted: #93a39a; --line: #2a3a32;
+  --accent: #4fbf8a; --accent-ink: #0c1a13; --paper: #1c2822; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 56px;
+}
+.wrap { max-width: 920px; margin: 0 auto; display: grid; gap: 28px; }
+header h1 { font-family: var(--font-display); font-weight: 800; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.05; margin: 0; letter-spacing: -0.02em; text-wrap: balance; }
+header p { margin: 8px 0 0; color: var(--muted); max-width: 52ch; }
+
+.grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; align-items: start; }
+@media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+
+.controls { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px; display: grid; gap: 22px; min-width: 0; }
+.field { display: grid; gap: 8px; }
+label, .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.money { position: relative; }
+.money span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-family: var(--font-mono); color: var(--muted); }
+input[type="number"] {
+  width: 100%; font: 600 1.25rem var(--font-mono); color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-variant-numeric: tabular-nums;
+}
+.money input { padding-left: 32px; }
+input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  font: 600 0.95rem var(--font-mono); padding: 10px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: transparent; color: var(--ink); transition: background .15s, color .15s;
+}
+.chip:hover { border-color: var(--accent); }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+#customTip { margin-top: 4px; }
+
+.stepper { display: grid; grid-template-columns: 48px 1fr 48px; gap: 8px; }
+.stepper button { font: 600 1.3rem var(--font-mono); border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.stepper button:hover { border-color: var(--accent); }
+.stepper input { text-align: center; }
+
+.toggles { display: grid; gap: 10px; }
+.toggle { display: flex; align-items: center; gap: 10px; font-size: 14px; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--ink); cursor: pointer; }
+.toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
+#taxField[hidden] { display: none; }
+
+/* Receipt */
+.receipt {
+  background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 28px 24px 32px;
+  font-family: var(--font-mono); font-size: 14px; font-variant-numeric: tabular-nums; position: relative; min-width: 0;
+  -webkit-mask: radial-gradient(circle 7px at 50% 100%, #0000 98%, #000) 50% 100% / 18px 100% repeat-x;
+          mask: radial-gradient(circle 7px at 50% 100%, #0000 98%, #000) 50% 100% / 18px 100% repeat-x;
+}
+.receipt h2 { font-family: var(--font-mono); font-size: 13px; font-weight: 600; text-align: center; letter-spacing: 0.2em; margin: 0 0 4px; }
+.receipt .sub { text-align: center; color: var(--muted); font-size: 12px; margin-bottom: 18px; }
+.row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.row span:first-child { color: var(--muted); }
+.rule { border-top: 1px dashed var(--line); margin: 12px 0; }
+.each { text-align: center; padding-top: 10px; }
+.each .label { font-family: var(--font-body); }
+.each .big { font-family: var(--font-display); font-weight: 800; font-size: clamp(2.6rem, 8vw, 3.4rem); line-height: 1.1; color: var(--accent); letter-spacing: -0.02em; }
+.each .note { color: var(--muted); font-size: 12px; min-height: 1.5em; }
+.copy { margin-top: 18px; width: 100%; font: 600 13px var(--font-mono); padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.copy:hover { border-color: var(--accent); }
+.err { color: #b3261e; font-size: 13px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .err { color: #ff8a80; } }
+:root[data-theme="dark"] .err { color: #ff8a80; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Split the Check</h1>
+    <p>Enter the bill, pick a tip, and see exactly what each person owes. Example numbers are filled in — replace them with yours.</p>
+  </header>
+
+  <div class="grid">
+    <form class="controls" id="form" autocomplete="off">
+      <div class="field">
+        <label for="bill">Bill amount</label>
+        <div class="money"><span>$</span><input id="bill" type="number" inputmode="decimal" min="0" step="0.01" value="86.40"></div>
+      </div>
+
+      <div class="field">
+        <span class="label" id="tipLabel">Tip</span>
+        <div class="chips" role="group" aria-labelledby="tipLabel" id="chips">
+          <button type="button" class="chip" data-tip="15">15%</button>
+          <button type="button" class="chip" data-tip="18">18%</button>
+          <button type="button" class="chip" data-tip="20" aria-pressed="true">20%</button>
+          <button type="button" class="chip" data-tip="22">22%</button>
+          <button type="button" class="chip" data-tip="custom">Custom</button>
+        </div>
+        <input id="customTip" type="number" inputmode="decimal" min="0" step="0.5" placeholder="Tip %" aria-label="Custom tip percent" hidden>
+      </div>
+
+      <div class="field">
+        <label for="people">People splitting</label>
+        <div class="stepper">
+          <button type="button" id="minus" aria-label="One fewer person">−</button>
+          <input id="people" type="number" inputmode="numeric" min="1" step="1" value="3">
+          <button type="button" id="plus" aria-label="One more person">+</button>
+        </div>
+      </div>
+
+      <div class="toggles">
+        <label class="toggle"><input type="checkbox" id="preTax"> Tip on the pre-tax amount</label>
+        <div class="field" id="taxField" hidden>
+          <label for="tax">Tax included in bill</label>
+          <div class="money"><span>$</span><input id="tax" type="number" inputmode="decimal" min="0" step="0.01" value="7.10"></div>
+        </div>
+        <label class="toggle"><input type="checkbox" id="roundUp"> Round each share up to the next dollar</label>
+      </div>
+      <div class="err" id="err" role="alert"></div>
+    </form>
+
+    <section class="receipt" aria-live="polite">
+      <h2>GUEST CHECK</h2>
+      <div class="sub" id="party">Party of 3</div>
+      <div class="row"><span>Bill</span><span id="rBill">$86.40</span></div>
+      <div class="row"><span id="rTipLabel">Tip (20%)</span><span id="rTip">$17.28</span></div>
+      <div class="rule"></div>
+      <div class="row"><span>Total</span><span id="rTotal">$103.68</span></div>
+      <div class="rule"></div>
+      <div class="each">
+        <div class="label">Each person pays</div>
+        <div class="big" id="rEach">$34.56</div>
+        <div class="note" id="rNote"></div>
+      </div>
+      <button type="button" class="copy" id="copy">Copy summary</button>
+    </section>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+let tipChoice = "20";
+
+function calc({ bill, tax, tipPct, people, preTax, roundUp }) {
+  const base = preTax ? Math.max(0, bill - tax) : bill;
+  const tip = Math.round(base * tipPct) / 100;
+  let total = bill + tip;
+  const exact = total / people;
+  let each = Math.ceil(exact * 100) / 100;
+  let extra = 0;
+  if (roundUp) {
+    each = Math.ceil(exact);
+    extra = each * people - total;
+    total = each * people;
+  }
+  return { tip: tip + extra, total, each, extra, exact };
+}
+
+function render() {
+  const bill = parseFloat($("bill").value) || 0;
+  const tax = parseFloat($("tax").value) || 0;
+  const people = Math.max(1, Math.floor(parseFloat($("people").value) || 1));
+  const tipPct = tipChoice === "custom" ? (parseFloat($("customTip").value) || 0) : parseFloat(tipChoice);
+  const preTax = $("preTax").checked, roundUp = $("roundUp").checked;
+
+  $("err").textContent = preTax && tax > bill ? "Tax can't be more than the bill. Lower the tax amount." : "";
+
+  const r = calc({ bill, tax, tipPct, people, preTax, roundUp });
+  $("party").textContent = people === 1 ? "Party of 1" : `Party of ${people}`;
+  $("rBill").textContent = fmt(bill);
+  $("rTipLabel").textContent = `Tip (${tipPct}%${preTax ? ", pre-tax" : ""})${roundUp && r.extra > 0 ? " + rounding" : ""}`;
+  $("rTip").textContent = fmt(r.tip);
+  $("rTotal").textContent = fmt(r.total);
+  $("rEach").textContent = fmt(r.each);
+
+  let note = "";
+  if (roundUp && r.extra > 0.004) note = `Rounding adds ${fmt(r.extra)} to the tip`;
+  else if (!roundUp && people > 1 && Math.abs(r.each * people - r.total) > 0.004)
+    note = `Shares total ${fmt(r.each * people)} — a few cents over, for even splitting`;
+  $("rNote").textContent = note;
+  return { bill, tipPct, people, r };
+}
+
+$("chips").addEventListener("click", e => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  tipChoice = b.dataset.tip;
+  document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c === b ? "true" : "false"));
+  $("customTip").hidden = tipChoice !== "custom";
+  if (tipChoice === "custom") $("customTip").focus();
+  render();
+});
+document.querySelectorAll(".chip:not([aria-pressed])").forEach(c => c.setAttribute("aria-pressed", "false"));
+$("minus").onclick = () => { $("people").value = Math.max(1, (parseInt($("people").value) || 1) - 1); render(); };
+$("plus").onclick = () => { $("people").value = (parseInt($("people").value) || 0) + 1; render(); };
+$("preTax").onchange = () => { $("taxField").hidden = !$("preTax").checked; render(); };
+$("form").addEventListener("input", render);
+$("form").addEventListener("submit", e => e.preventDefault());
+
+$("copy").onclick = () => {
+  const { bill, tipPct, people, r } = render();
+  const text = `Bill ${fmt(bill)} + ${tipPct}% tip = ${fmt(r.total)}. Split ${people} ways: ${fmt(r.each)} each.`;
+  const done = () => { $("copy").textContent = "Copied"; setTimeout(() => $("copy").textContent = "Copy summary", 1500); };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => { $("copy").textContent = text; });
+  else $("copy").textContent = text;
+};
+
+render();
+</script>
+
+</body>
+</html>
